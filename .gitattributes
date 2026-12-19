@@ -1,0 +1,29 @@
+* text=auto eol=lf
+
+# Binary assets
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.mp3 binary
+*.ogg binary
+*.wav binary
+*.ttf binary
+*.otf binary
+*.apk binary
+*.aab binary
+*.jar binary
+*.dll binary
+*.so binary
+*.exe binary
+*.a binary
+
+# Unity YAML files
+*.meta text eol=lf
+*.unity text eol=lf
+*.asset text eol=lf
+*.prefab text eol=lf
+*.mat text eol=lf
+*.anim text eol=lf
+*.controller text eol=lf
+*.physicsMaterial2D text eol=lf
