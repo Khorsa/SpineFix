@@ -28,8 +28,8 @@ namespace SpineApp.EditorTools
         private const string ProductName = "Spine Fix";
         private const string CompanyName = "Khorsa";
         private const string AndroidPackageName = "ru.khorsa.spinefix";
-        private const string BundleVersion = "0.2";
-        private const int BundleVersionCode = 2;
+        private const string BundleVersion = "0.2.1";
+        private const int BundleVersionCode = 3;
 
         private sealed class ExerciseFiles
         {
@@ -685,7 +685,7 @@ namespace SpineApp.EditorTools
                 throw new InvalidOperationException("Не удалось загрузить иконку приложения: " + AppIconAssetPath);
             }
 
-            PlayerSettings.SetIconsForTargetGroup(BuildTargetGroup.Android, new[] { icon }, IconKind.Application);
+            PlayerSettings.SetIcons(NamedBuildTarget.Android, new[] { icon }, IconKind.Application);
         }
 
         private static void EnsureScene()
@@ -726,7 +726,7 @@ namespace SpineApp.EditorTools
             PlayerSettings.SetApplicationIdentifier(android, AndroidPackageName);
             PlayerSettings.SetScriptingBackend(android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
-            PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel25;
+            PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
             PlayerSettings.Android.useCustomKeystore = false;
             PlayerSettings.Android.bundleVersionCode = BundleVersionCode;
             PlayerSettings.bundleVersion = BundleVersion;

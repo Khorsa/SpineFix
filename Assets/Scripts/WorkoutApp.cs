@@ -154,14 +154,12 @@ namespace SpineApp
             Screen.autorotateToLandscapeLeft = false;
             Screen.autorotateToLandscapeRight = false;
 
-#if ENABLE_LEGACY_INPUT_MANAGER
-            Input.backButtonLeavesApp = false;
-#endif
+            Application.backButtonLeavesApp = false;
         }
 
         private void EnsureAudioListener()
         {
-            if (FindFirstObjectByType<AudioListener>() == null)
+            if (FindAnyObjectByType<AudioListener>() == null)
             {
                 gameObject.AddComponent<AudioListener>();
             }
@@ -188,7 +186,7 @@ namespace SpineApp
 
         private void EnsureEventSystem()
         {
-            if (FindFirstObjectByType<EventSystem>() != null)
+            if (FindAnyObjectByType<EventSystem>() != null)
             {
                 return;
             }

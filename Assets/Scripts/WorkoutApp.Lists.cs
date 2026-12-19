@@ -379,7 +379,7 @@ namespace SpineApp
         private string BuildExerciseLabel(Exercise exercise, int maxDescriptionChars)
         {
             string description = ShortenDescription(exercise.Description, maxDescriptionChars);
-            return exercise.SystemNumber.ToString(CultureInfo.InvariantCulture) + ". " + description;
+            return exercise.LocalNumber.ToString(CultureInfo.InvariantCulture) + ". " + description;
         }
 
         private static string ShortenDescription(string description, int maxChars)

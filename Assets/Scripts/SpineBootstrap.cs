@@ -7,7 +7,7 @@ namespace SpineApp
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Boot()
         {
-            if (Object.FindFirstObjectByType<WorkoutApp>() != null)
+            if (Object.FindAnyObjectByType<WorkoutApp>() != null)
             {
                 return;
             }

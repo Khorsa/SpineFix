@@ -113,10 +113,15 @@ namespace SpineApp
 
         private ComplexData CreateAllExercisesComplex()
         {
+            return CreateComplexWithAllExercises(_loc.Get("default_complex_name"));
+        }
+
+        private ComplexData CreateComplexWithAllExercises(string name)
+        {
             var complex = new ComplexData
             {
                 id = NewComplexId(),
-                name = _loc.Get("default_complex_name")
+                name = name
             };
 
             if (_catalog != null)
@@ -269,11 +274,7 @@ namespace SpineApp
 
         private void CreateComplexFromName(string name)
         {
-            var complex = new ComplexData
-            {
-                id = NewComplexId(),
-                name = name.Trim()
-            };
+            ComplexData complex = CreateComplexWithAllExercises(name.Trim());
             _settings.complexes.Add(complex);
             SaveSettings();
             OpenComplexEditor(complex.id);

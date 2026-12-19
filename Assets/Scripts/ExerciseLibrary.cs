@@ -24,7 +24,6 @@ namespace SpineApp
     public sealed class Exercise
     {
         public string Id;
-        public int SystemNumber;
         public int LocalNumber;
         public string SectionId;
         public string SectionTitle;
@@ -67,7 +66,6 @@ namespace SpineApp
             }
 
             var catalog = new ExerciseCatalog { Language = normalized };
-            int systemNumber = 1;
 
             foreach (SectionMetadata sectionInfo in metadata.sections)
             {
@@ -122,11 +120,6 @@ namespace SpineApp
                 }
 
                 section.Exercises.Sort((left, right) => left.LocalNumber.CompareTo(right.LocalNumber));
-                foreach (Exercise exercise in section.Exercises)
-                {
-                    exercise.SystemNumber = systemNumber;
-                    systemNumber++;
-                }
 
                 catalog.Sections.Add(section);
                 catalog.AllExercises.AddRange(section.Exercises);

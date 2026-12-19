@@ -79,19 +79,27 @@ namespace SpineApp
 
             if (_catalog != null)
             {
-                for (int i = 0; i < _catalog.AllExercises.Count; i++)
+                foreach (ExerciseSection section in _catalog.Sections)
                 {
-                    Exercise exercise = _catalog.AllExercises[i];
-                    Check(exercise.SystemNumber == i + 1, "Нарушена системная нумерация упражнений.");
-                    Check(!string.IsNullOrWhiteSpace(exercise.Description), "Пустое описание: " + exercise.Id);
-                    Check(exercise.Voice != null, "Нет mp3 описания: " + exercise.Id);
-                    Check(exercise.Image != null, "Нет картинки: " + exercise.Id);
+                    for (int i = 0; i < section.Exercises.Count; i++)
+                    {
+                        Exercise exercise = section.Exercises[i];
+                        Check(exercise.LocalNumber == i + 1, "Нарушена нумерация внутри раздела: " + section.Id);
+                        Check(!string.IsNullOrWhiteSpace(exercise.Description), "Пустое описание: " + exercise.Id);
+                        Check(exercise.Voice != null, "Нет mp3 описания: " + exercise.Id);
+                        Check(exercise.Image != null, "Нет картинки: " + exercise.Id);
+                    }
                 }
 
                 for (int position = 1; position <= 15; position++)
                 {
                     Check(_catalog.GetNumberVoice(position) != null, "Нет mp3 номера для позиции " + position);
                 }
+
+                Exercise strengthFirst = _catalog.Find("strength:1");
+                Check(
+                    strengthFirst != null && BuildExerciseLabel(strengthFirst, 40).StartsWith("1. ", StringComparison.Ordinal),
+                    "Нумерация упражнений в разделе должна начинаться с 1.");
             }
 
             foreach (string language in AppLanguage.All)
@@ -239,11 +247,32 @@ namespace SpineApp
             if (testComplex != null)
             {
                 string testComplexId = testComplex.id;
-                Check(testComplex.exerciseIds.Count == 0, "Новый комплекс должен быть пустым.");
+                Check(testComplex.exerciseIds.Count == 15, "Новый комплекс должен изначально содержать все упражнения.");
+                foreach (Exercise exercise in _catalog.AllExercises)
+                {
+                    Check(testComplex.exerciseIds.Contains(exercise.Id), "В новом комплексе не отмечено упражнение " + exercise.Id);
+                }
 
                 OnToggleExerciseInEditor("stretch:1");
-                OnToggleExerciseInEditor("strength:1");
-                Check(complexCount(testComplexId) == 2, "Упражнения не добавились в комплекс.");
+                Check(complexCount(testComplexId) == 14 && !testComplex.exerciseIds.Contains("stretch:1"), "Снятие упражнения в новом комплексе не сработало.");
+                OnToggleExerciseInEditor("stretch:1");
+                Check(complexCount(testComplexId) == 15 && testComplex.exerciseIds.Contains("stretch:1"), "Возврат упражнения в новом комплексе не сработал.");
+
+                foreach (Exercise exercise in _catalog.AllExercises)
+                {
+                    if (exercise.Id != "stretch:1" && exercise.Id != "strength:1")
+                    {
+                        OnToggleExerciseInEditor(exercise.Id);
+                    }
+                }
+
+                Check(complexCount(testComplexId) == 2, "Не удалось оставить в тестовом комплексе два упражнения.");
+                if (complexIds(testComplexId) == "strength:1,stretch:1")
+                {
+                    OnMoveExerciseInEditor(0, 1);
+                }
+
+                Check(complexIds(testComplexId) == "stretch:1,strength:1", "Порядок упражнений не подготовлен.");
                 OnMoveExerciseInEditor(1, -1);
                 Check(complexIds(testComplexId) == "strength:1,stretch:1", "Сортировка упражнений не сработала.");
                 OnMoveExerciseInEditor(0, 1);

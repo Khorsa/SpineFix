@@ -727,9 +727,9 @@ namespace SpineApp
             _nameInput.contentType = InputField.ContentType.Standard;
             _nameInput.characterLimit = NameCharacterLimit;
             _nameInput.targetGraphic = fieldImage;
-            _nameInput.caretWidth = 3;
+            _nameInput.caretWidth = 4;
             _nameInput.customCaretColor = true;
-            _nameInput.caretColor = ColorAccent;
+            _nameInput.caretColor = ColorText;
             _nameInput.selectionColor = new Color(0.24f, 0.56f, 0.78f, 0.45f);
 
             Text inputText = UiFactory.CreateText("Text", fieldRect, _font, string.Empty, 40, ColorText, TextAnchor.MiddleLeft);
@@ -1131,11 +1131,24 @@ namespace SpineApp
         private IEnumerator FocusNameInputNextFrame()
         {
             yield return null;
-            if (IsNameModalOpen())
+            if (!IsNameModalOpen())
             {
-                _nameInput.ActivateInputField();
-                _nameInput.Select();
+                yield break;
             }
+
+            _nameInput.ActivateInputField();
+            _nameInput.Select();
+            yield return null;
+            if (!IsNameModalOpen())
+            {
+                yield break;
+            }
+
+            int length = _nameInput.text != null ? _nameInput.text.Length : 0;
+            _nameInput.caretPosition = length;
+            _nameInput.selectionAnchorPosition = 0;
+            _nameInput.selectionFocusPosition = length;
+            _nameInput.ForceLabelUpdate();
         }
 
         private void CloseNameModal()
