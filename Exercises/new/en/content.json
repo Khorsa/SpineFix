@@ -1,0 +1,16 @@
+{
+  "language": "en",
+  "numbersFolder": "numbers",
+  "sections": [
+    {
+      "id": "stretch",
+      "folder": "stretch",
+      "title": "Spine Stretching Exercises"
+    },
+    {
+      "id": "strength",
+      "folder": "strength",
+      "title": "Abdominal and Back Strengthening Exercises"
+    }
+  ]
+}

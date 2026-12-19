@@ -1,0 +1,16 @@
+{
+  "language": "ja",
+  "numbersFolder": "numbers",
+  "sections": [
+    {
+      "id": "stretch",
+      "folder": "stretch",
+      "title": "背骨のストレッチ運動"
+    },
+    {
+      "id": "strength",
+      "folder": "strength",
+      "title": "腹部と背中の筋力強化運動"
+    }
+  ]
+}

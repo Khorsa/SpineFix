@@ -1,0 +1,16 @@
+{
+  "language": "zh",
+  "numbersFolder": "numbers",
+  "sections": [
+    {
+      "id": "stretch",
+      "folder": "stretch",
+      "title": "脊柱拉伸练习"
+    },
+    {
+      "id": "strength",
+      "folder": "strength",
+      "title": "腹部和背部肌肉力量练习"
+    }
+  ]
+}

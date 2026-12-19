@@ -25,15 +25,6 @@ namespace SpineApp
             rectTransform.offsetMax = new Vector2(-right, -top);
         }
 
-        public static Image AddImage(GameObject gameObject, Sprite sprite, Color color, bool raycastTarget)
-        {
-            var image = gameObject.AddComponent<Image>();
-            image.sprite = sprite;
-            image.color = color;
-            image.raycastTarget = raycastTarget;
-            return image;
-        }
-
         public static Text CreateText(
             string name,
             Transform parent,
@@ -60,6 +51,37 @@ namespace SpineApp
             return label;
         }
 
+        public static Button CreateSurfaceButton(
+            string name,
+            Transform parent,
+            Sprite backgroundSprite,
+            Color backgroundColor,
+            UnityAction onClick)
+        {
+            RectTransform rectTransform = CreateRect(name, parent);
+            rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
+            rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            rectTransform.pivot = new Vector2(0.5f, 0.5f);
+
+            var image = rectTransform.gameObject.AddComponent<Image>();
+            image.sprite = backgroundSprite;
+            image.type = Image.Type.Sliced;
+            image.color = backgroundColor;
+            image.raycastTarget = true;
+
+            var button = rectTransform.gameObject.AddComponent<Button>();
+            button.targetGraphic = image;
+            button.transition = Selectable.Transition.ColorTint;
+            button.navigation = new Navigation { mode = Navigation.Mode.None };
+            SetButtonColors(button);
+            if (onClick != null)
+            {
+                button.onClick.AddListener(onClick);
+            }
+
+            return button;
+        }
+
         public static Button CreateButton(
             string name,
             Transform parent,
@@ -72,23 +94,19 @@ namespace SpineApp
             int fontSize,
             UnityAction onClick)
         {
-            RectTransform rectTransform = CreateRect(name, parent);
-            rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
-            rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-            rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            Button button = CreateSurfaceButton(name, parent, backgroundSprite, backgroundColor, onClick);
+            RectTransform rectTransform = (RectTransform)button.transform;
             rectTransform.sizeDelta = size;
 
-            var image = rectTransform.gameObject.AddComponent<Image>();
-            image.sprite = backgroundSprite;
-            image.type = Image.Type.Sliced;
-            image.color = backgroundColor;
-            image.raycastTarget = true;
+            Text text = CreateText("Label", rectTransform, font, label, fontSize, labelColor, TextAnchor.MiddleCenter);
+            Stretch(text.rectTransform, 18f, 18f, 8f, 8f);
+            text.fontStyle = FontStyle.Normal;
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            return button;
+        }
 
-            var button = rectTransform.gameObject.AddComponent<Button>();
-            button.targetGraphic = image;
-            button.transition = Selectable.Transition.ColorTint;
-            button.navigation = new Navigation { mode = Navigation.Mode.None };
-
+        public static void SetButtonColors(Button button)
+        {
             ColorBlock colors = button.colors;
             colors.normalColor = Color.white;
             colors.highlightedColor = new Color(0.94f, 0.94f, 0.94f, 1f);
@@ -98,14 +116,21 @@ namespace SpineApp
             colors.colorMultiplier = 1f;
             colors.fadeDuration = 0.08f;
             button.colors = colors;
+        }
 
-            Text text = CreateText("Label", rectTransform, font, label, fontSize, labelColor, TextAnchor.MiddleCenter);
-            Stretch(text.rectTransform, 18f, 18f, 8f, 8f);
-            text.fontStyle = FontStyle.Normal;
-            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+        public static void FitLabel(Button button, int minFontSize, int maxFontSize)
+        {
+            Text label = button.GetComponentInChildren<Text>();
+            if (label == null)
+            {
+                return;
+            }
 
-            button.onClick.AddListener(onClick);
-            return button;
+            label.resizeTextForBestFit = true;
+            label.resizeTextMinSize = minFontSize;
+            label.resizeTextMaxSize = maxFontSize;
+            label.horizontalOverflow = HorizontalWrapMode.Wrap;
+            label.verticalOverflow = VerticalWrapMode.Truncate;
         }
     }
 }

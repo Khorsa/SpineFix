@@ -1,0 +1,16 @@
+{
+  "language": "pt",
+  "numbersFolder": "numbers",
+  "sections": [
+    {
+      "id": "stretch",
+      "folder": "stretch",
+      "title": "Exercícios de alongamento para a coluna"
+    },
+    {
+      "id": "strength",
+      "folder": "strength",
+      "title": "Exercícios para fortalecer os músculos abdominais e das costas"
+    }
+  ]
+}

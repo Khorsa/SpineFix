@@ -1,0 +1,16 @@
+{
+  "language": "id",
+  "numbersFolder": "numbers",
+  "sections": [
+    {
+      "id": "stretch",
+      "folder": "stretch",
+      "title": "Peregangan Tulang Belakang"
+    },
+    {
+      "id": "strength",
+      "folder": "strength",
+      "title": "Penguatan Otot Perut dan Punggung"
+    }
+  ]
+}

@@ -3,38 +3,21 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace SpineApp
 {
     public sealed partial class WorkoutApp
     {
-        private Action<string, int> _phaseCallback;
-        private string _selfTestDirectory;
-        private readonly List<string> _selfTestPhases = new List<string>();
         private readonly List<string> _selfTestFailures = new List<string>();
-        private bool _selfTestFinished;
-        private bool _selfTestCapturedAudio;
-        private bool _selfTestCapturedAudioSecond;
-        private bool _selfTestCapturedPrep;
-        private bool _selfTestCapturedTimer;
-        private bool _selfTestCapturedTransition;
-        private bool _selfTestCapturedFinish;
-        private string _selfTestFirstHeader = string.Empty;
-        private string _selfTestAudioLabel = string.Empty;
+        private string _selfTestDirectory;
+        private bool _selfTestCompleted;
+        private bool _selfTestTimedOut;
+        private string _selfTestPath;
 
-        private void ReportPhase(string phase, int exerciseNumber)
-        {
-            Action<string, int> callback = _phaseCallback;
-            if (callback != null)
-            {
-                callback(phase, exerciseNumber);
-            }
-        }
-
-        private void TryEnableSelfTest()
+        private void TryStartSelfTest()
         {
             string[] args = Environment.GetCommandLineArgs();
             if (Array.IndexOf(args, "-spineSelfTest") < 0)
@@ -42,212 +25,545 @@ namespace SpineApp
                 return;
             }
 
-            _selfTestMode = true;
-            _workSeconds = 3f;
-            _prepInterval = 0.15f;
-            _prepSteps = 5;
-            _transitionSeconds = 0.45f;
-            _selfTestAudioSeconds = 0.35f;
-
             int directoryIndex = Array.IndexOf(args, "-spineSelfTestDir");
             _selfTestDirectory = directoryIndex >= 0 && directoryIndex + 1 < args.Length
                 ? args[directoryIndex + 1]
                 : Path.Combine(Application.persistentDataPath, "SpineSelfTest");
             Directory.CreateDirectory(_selfTestDirectory);
 
-            _phaseCallback = OnSelfTestPhase;
-            Debug.Log("[SpineSelfTest] mode enabled; screenshots: " + _selfTestDirectory);
+            StartCoroutine(SelfTestWatchdog());
             StartCoroutine(SelfTestRoutine());
         }
 
-        private IEnumerator SelfTestRoutine()
+        private IEnumerator SelfTestWatchdog()
         {
-            yield return new WaitForSecondsRealtime(0.8f);
-
-            Debug.Log("[SpineSelfTest] booted; exercises=" + _exercises.Count);
-            SelfTestCheck(_startScreen.activeSelf, "Стартовый экран должен быть активен.");
-            SelfTestCheck(_startButton.interactable, "Кнопка «Пуск» должна быть доступна.");
-            SelfTestCheck(_finishMessage.text == FinishMessageText, "Текст финального экрана изменён.");
-            SelfTestCheck(_exercises.Count > 0, "Упражнения не загрузились.");
-            SelfTestCheck(FormatTime(60f) == "01:00", "Формат 60 секунд.");
-            SelfTestCheck(FormatTime(59f) == "00:59", "Формат 59 секунд.");
-            SelfTestCheck(FormatTime(0f) == "00:00", "Формат 0 секунд.");
-            SelfTestCheck(Screen.sleepTimeout == SleepTimeout.NeverSleep, "Экран не должен гаснуть.");
-            SelfTestCheck(_startButton.GetComponentInChildren<Text>() != null, "У «Пуск» нет подписи.");
-            SelfTestCheck(_closeButton.GetComponentInChildren<Text>() != null, "У «Закрыть» нет подписи.");
-
-            for (int i = 0; i < _exercises.Count; i++)
-            {
-                Exercise exercise = _exercises[i];
-                SelfTestCheck(exercise.Number == i + 1, "Нарушен порядок упражнений.");
-                SelfTestCheck(exercise.Voice != null, "Нет озвучки упражнения " + exercise.Number);
-                SelfTestCheck(exercise.Voice != null && exercise.Voice.length > 0.5f, "Слишком короткая озвучка " + exercise.Number);
-                SelfTestCheck(exercise.Image != null, "Нет картинки упражнения " + exercise.Number);
-                SelfTestCheck(!string.IsNullOrWhiteSpace(exercise.Description), "Пустое описание упражнения " + exercise.Number);
-            }
-
-            CaptureSelfTest("01_start");
-            yield return new WaitForSecondsRealtime(0.25f);
-
-            if (_exercises.Count > 0 && _exercises[0].Voice != null)
-            {
-                _voiceSource.clip = _exercises[0].Voice;
-                _voiceSource.Play();
-                yield return null;
-                yield return null;
-                SelfTestCheck(_voiceSource.isPlaying, "AudioSource не начал воспроизведение.");
-                _voiceSource.Stop();
-            }
-
-            EventSystem eventSystem = EventSystem.current;
-            SelfTestCheck(eventSystem != null, "В сцене нет EventSystem.");
-            if (eventSystem != null)
-            {
-                var pointer = new PointerEventData(eventSystem)
-                {
-                    button = PointerEventData.InputButton.Left
-                };
-                ExecuteEvents.Execute(_startButton.gameObject, pointer, ExecuteEvents.pointerClickHandler);
-            }
-            else
-            {
-                OnStartClicked();
-            }
-
-            yield return null;
-            SelfTestCheck(_exerciseScreen.activeSelf, "После нажатия «Пуск» не открылся экран упражнения.");
-
-            float deadline = Time.realtimeSinceStartup + 120f;
-            while (!_selfTestFinished && Time.realtimeSinceStartup < deadline)
+            float deadline = Time.realtimeSinceStartup + 150f;
+            while (!_selfTestCompleted && Time.realtimeSinceStartup < deadline)
             {
                 yield return null;
             }
 
-            if (!_selfTestFinished)
+            if (!_selfTestCompleted)
             {
-                Debug.LogError("[SpineSelfTest] TIMEOUT. phases=" + string.Join(",", _selfTestPhases.ToArray()));
+                Debug.LogError("[SpineSelfTest] TIMEOUT: тест не завершился вовремя.");
                 Application.Quit(2);
             }
         }
 
-        private void OnSelfTestPhase(string phase, int exerciseNumber)
+        private IEnumerator SelfTestRoutine()
         {
-            _selfTestPhases.Add(phase + ":" + exerciseNumber);
-            Debug.Log("[SpineSelfTest] phase=" + phase + " number=" + exerciseNumber);
+            Application.runInBackground = true;
+            yield return new WaitForSecondsRealtime(0.3f);
 
-            if (phase == "audio")
+            _selfTestPath = Path.Combine(Application.persistentDataPath, "selftest-settings.dat");
+            SettingsStore.OverridePathForTests = _selfTestPath;
+            if (File.Exists(_selfTestPath))
             {
-                if (_selfTestPhases.Count == 1)
-                {
-                    _selfTestFirstHeader = _headerText.text;
-                    _selfTestAudioLabel = _statusHint.text;
-                }
-
-                if (!_selfTestCapturedAudio && _exercises.Count > 0 && exerciseNumber == _exercises[0].Number)
-                {
-                    _selfTestCapturedAudio = true;
-                    CaptureSelfTest("02_audio");
-                }
-
-                if (!_selfTestCapturedAudioSecond && _exercises.Count > 1 && exerciseNumber == _exercises[1].Number)
-                {
-                    _selfTestCapturedAudioSecond = true;
-                    CaptureSelfTest("06_audio_second");
-                }
+                File.Delete(_selfTestPath);
             }
-            else if (phase == "prep" && !_selfTestCapturedPrep)
+
+            ResetSelfTestState();
+            yield return new WaitForSecondsRealtime(0.3f);
+
+            Check(_catalog != null, "Каталог не загрузился.");
+            Check(_catalog != null && _catalog.AllExercises.Count == 15, "Ожидалось 15 упражнений.");
+            Check(_catalog != null && _catalog.Sections.Count == 2, "Ожидалось 2 раздела.");
+            Check(_catalog != null && _catalog.Sections[0].Exercises.Count == 5 && _catalog.Sections[1].Exercises.Count == 10, "Неверное распределение упражнений по разделам.");
+
+            ComplexData originalDefault = FindComplex(_settings.defaultComplexId);
+            Check(originalDefault != null, "Комплекс по умолчанию не создан.");
+            Check(originalDefault != null && originalDefault.name == _loc.Get("default_complex_name"), "Неверное имя комплекса по умолчанию.");
+            Check(originalDefault != null && originalDefault.exerciseIds.Count == 15, "В комплексе по умолчанию должны быть все упражнения.");
+            Check(_settings.exerciseSeconds == 60, "Длительность по умолчанию не 60 секунд.");
+            Check(_settings.delaySeconds == 5, "Задержка по умолчанию не 5 секунд.");
+
+            if (_catalog != null)
             {
-                _selfTestCapturedPrep = true;
-                CaptureSelfTest("03_prep");
-            }
-            else if (phase == "timer")
-            {
-                if (!_selfTestCapturedTimer)
+                for (int i = 0; i < _catalog.AllExercises.Count; i++)
                 {
-                    _selfTestCapturedTimer = true;
-                    CaptureSelfTest("04_timer");
+                    Exercise exercise = _catalog.AllExercises[i];
+                    Check(exercise.SystemNumber == i + 1, "Нарушена системная нумерация упражнений.");
+                    Check(!string.IsNullOrWhiteSpace(exercise.Description), "Пустое описание: " + exercise.Id);
+                    Check(exercise.Voice != null, "Нет mp3 описания: " + exercise.Id);
+                    Check(exercise.Image != null, "Нет картинки: " + exercise.Id);
                 }
 
-                if (_exercises.Count > 0 && exerciseNumber == _exercises[_exercises.Count - 1].Number)
+                for (int position = 1; position <= 15; position++)
                 {
-                    CaptureSelfTest("07_timer_last");
-                }
-            }
-            else if (phase == "transition" && !_selfTestCapturedTransition)
-            {
-                _selfTestCapturedTransition = true;
-                CaptureSelfTest("05_transition");
-            }
-            else if (phase == "finish")
-            {
-                if (!_selfTestCapturedFinish)
-                {
-                    _selfTestCapturedFinish = true;
-                    CaptureSelfTest("08_finish");
-                }
-
-                StartCoroutine(FinishSelfTestRoutine());
-            }
-        }
-
-        private IEnumerator FinishSelfTestRoutine()
-        {
-            _phaseCallback = null;
-            yield return new WaitForSecondsRealtime(1.0f);
-
-            List<string> expected = new List<string>();
-            for (int i = 0; i < _exercises.Count; i++)
-            {
-                int number = _exercises[i].Number;
-                expected.Add("audio:" + number);
-                expected.Add("prep:" + number);
-                expected.Add("timer:" + number);
-                if (i < _exercises.Count - 1)
-                {
-                    expected.Add("transition:" + _exercises[i + 1].Number);
+                    Check(_catalog.GetNumberVoice(position) != null, "Нет mp3 номера для позиции " + position);
                 }
             }
 
-            if (_exercises.Count > 0)
+            foreach (string language in AppLanguage.All)
             {
-                expected.Add("finish:" + _exercises[_exercises.Count - 1].Number);
+                Localization localization = Localization.Load(language);
+                Check(localization.Get("start") != "start", "Нет локализации интерфейса: " + language);
+                ExerciseCatalog catalog = ExerciseCatalog.Load(language);
+                Check(catalog != null && catalog.AllExercises.Count == 15, "Каталог языка " + language + " неполный.");
+                if (catalog != null)
+                {
+                    Check(catalog.Find("stretch:1") != null && catalog.Find("strength:10") != null, "Несовпадение ID упражнений в языке " + language);
+                    Check(catalog.GetNumberVoice(15) != null, "Нет аудио номера 15 в языке " + language);
+                }
             }
 
-            SelfTestCheck(_finishScreen.activeSelf, "Финальный экран не активен.");
-            SelfTestCheck(!_startScreen.activeSelf, "Стартовый экран остался активен.");
-            SelfTestCheck(!_exerciseScreen.activeSelf, "Экран упражнения остался активен.");
-            SelfTestCheck(_finishMessage.text == FinishMessageText, "Неверный текст финала.");
-            SelfTestCheck(!_running, "Флаг выполнения не сброшен.");
-            SelfTestCheck(_selfTestFirstHeader == ("Упражнение " + _exercises[0].Number + " из " + _exercises.Count), "Неверный заголовок упражнения.");
-            SelfTestCheck(_selfTestAudioLabel == "Прослушайте описание", "Неверная подпись во время озвучки.");
-            SelfTestCheck(expected.Count == _selfTestPhases.Count, "Неверное количество фаз.");
-            int compareCount = Mathf.Min(expected.Count, _selfTestPhases.Count);
-            for (int i = 0; i < compareCount; i++)
+            Check(_notoScFont != null, "Не загружен шрифт китайского языка.");
+            Check(_notoJpFont != null, "Не загружен шрифт японского языка.");
+
+            SaveSettings();
+            byte[] fileBytes = File.ReadAllBytes(SettingsStore.FilePath);
+            string rawFile = Encoding.UTF8.GetString(fileBytes);
+            Check(!rawFile.Contains("exerciseSeconds"), "Файл настроек содержит открытый текст.");
+            Check(!rawFile.Contains("complexes"), "Файл настроек содержит открытый текст.");
+            Check(!rawFile.Contains(_loc.Get("default_complex_name")), "Файл настроек содержит имя комплекса в открытом виде.");
+
+            AppSettingsData loaded;
+            Check(SettingsStore.TryLoad(out loaded), "Зашифрованные настройки не читаются.");
+            if (loaded != null)
             {
-                SelfTestCheck(expected[i] == _selfTestPhases[i], "Ожидалась фаза " + expected[i] + ", получена " + _selfTestPhases[i]);
+                Check(loaded.language == "ru" && loaded.exerciseSeconds == 60 && loaded.delaySeconds == 5, "Загруженные настройки не совпадают.");
+                Check(loaded.complexes.Count == 1 && loaded.defaultComplexId == loaded.complexes[0].id, "Комплексы не восстановились.");
             }
 
+            Check(FormatTime(60f) == "01:00" && FormatTime(59f) == "00:59" && FormatTime(0f) == "00:00", "Неверный формат таймера.");
+
+            if (_catalog != null)
+            {
+                AudioClip numberProbe = _catalog.GetNumberVoice(1);
+                if (numberProbe != null)
+                {
+                    _voiceSource.clip = numberProbe;
+                    _voiceSource.Play();
+                    yield return null;
+                    Check(_voiceSource.isPlaying, "MP3 номера упражнения не воспроизводится.");
+                    _voiceSource.Stop();
+                }
+
+                Exercise descriptionProbe = _catalog.Find("stretch:1");
+                if (descriptionProbe != null && descriptionProbe.Voice != null)
+                {
+                    _voiceSource.clip = descriptionProbe.Voice;
+                    _voiceSource.Play();
+                    yield return null;
+                    Check(_voiceSource.isPlaying, "MP3 описания упражнения не воспроизводится.");
+                    _voiceSource.Stop();
+                }
+            }
+
+            yield return new WaitForSecondsRealtime(0.25f);
+            CaptureSelfTest("01_start");
+            yield return new WaitForSecondsRealtime(0.2f);
+
+            SetScreen(AppScreen.Settings);
+            yield return new WaitForSecondsRealtime(0.25f);
+            Check(_settingsScreen.activeSelf, "Экран настроек не открылся.");
+            CaptureSelfTest("02_settings");
+            yield return new WaitForSecondsRealtime(0.2f);
+
+            HandleBack();
+            yield return null;
+            Check(IsConfirmModalOpen() && _confirmMessageText.text == _loc.Get("exit_confirm"), "Системная кнопка «Назад» не открыла подтверждение выхода.");
+            OnConfirmModalNo();
+            yield return null;
+            Check(!IsConfirmModalOpen() && _currentScreen == AppScreen.Settings, "Отмена выхода по «Назад» не вернула на экран настроек.");
+
+            OnExerciseSecondsPlus();
+            Check(_settings.exerciseSeconds == 65, "Кнопка «+» не увеличила длительность упражнения.");
+            OnExerciseSecondsMinus();
+            Check(_settings.exerciseSeconds == 60, "Кнопка «−» не уменьшила длительность упражнения.");
+            OnDelaySecondsPlus();
+            Check(_settings.delaySeconds == 10, "Кнопка «+» не увеличила задержку.");
+            OnDelaySecondsMinus();
+            Check(_settings.delaySeconds == 5, "Кнопка «−» не уменьшила задержку.");
+
+            SetScreen(AppScreen.Language);
+            yield return new WaitForSecondsRealtime(0.25f);
+            CaptureSelfTest("03_language_ru");
+            yield return new WaitForSecondsRealtime(0.2f);
+
+            SetScreen(AppScreen.Complexes);
+            yield return new WaitForSecondsRealtime(0.25f);
+            CaptureSelfTest("04_complexes_one");
+            yield return new WaitForSecondsRealtime(0.2f);
+
+            OpenComplexEditor(_settings.defaultComplexId);
+            yield return new WaitForSecondsRealtime(0.3f);
+            _complexEditorScroll.verticalNormalizedPosition = 1f;
+            yield return new WaitForSecondsRealtime(0.4f);
+            yield return new WaitForEndOfFrame();
+            yield return null;
+            yield return new WaitForEndOfFrame();
+            CaptureSelfTest("05_editor_default_top");
+            if (_complexEditorScroll != null)
+            {
+                _complexEditorScroll.verticalNormalizedPosition = 0f;
+            }
+            yield return new WaitForSecondsRealtime(0.4f);
+            yield return new WaitForEndOfFrame();
+            yield return null;
+            yield return new WaitForEndOfFrame();
+            CaptureSelfTest("06_editor_default_bottom");
+            yield return new WaitForSecondsRealtime(0.2f);
+
+            SetScreen(AppScreen.ComplexPicker);
+            yield return new WaitForSecondsRealtime(0.25f);
+            CaptureSelfTest("07_complex_picker");
+            yield return new WaitForSecondsRealtime(0.2f);
+
+            SetScreen(AppScreen.Start);
+            yield return new WaitForSecondsRealtime(0.2f);
+
+            ShowNameModal(
+                MakeUniqueComplexName("Проверка"),
+                candidate => ValidateComplexName(candidate, null),
+                CreateComplexFromName);
+            yield return new WaitForSecondsRealtime(0.3f);
+            Check(IsNameModalOpen(), "Окно ввода имени не открылось.");
+            CaptureSelfTest("08_name_modal");
+            yield return new WaitForSecondsRealtime(0.15f);
+            OnNameSaveClicked();
+            yield return new WaitForSecondsRealtime(0.25f);
+
+            Check(_settings.complexes.Count == 2, "Новый комплекс не создан.");
+            ComplexData testComplex = null;
+            foreach (ComplexData item in _settings.complexes)
+            {
+                if (item.name == "Проверка")
+                {
+                    testComplex = item;
+                }
+            }
+
+            Check(testComplex != null, "Не найден созданный комплекс.");
+            Check(_currentScreen == AppScreen.ComplexEditor, "После создания не открылся редактор.");
+            if (testComplex != null)
+            {
+                string testComplexId = testComplex.id;
+                Check(testComplex.exerciseIds.Count == 0, "Новый комплекс должен быть пустым.");
+
+                OnToggleExerciseInEditor("stretch:1");
+                OnToggleExerciseInEditor("strength:1");
+                Check(complexCount(testComplexId) == 2, "Упражнения не добавились в комплекс.");
+                OnMoveExerciseInEditor(1, -1);
+                Check(complexIds(testComplexId) == "strength:1,stretch:1", "Сортировка упражнений не сработала.");
+                OnMoveExerciseInEditor(0, 1);
+                Check(complexIds(testComplexId) == "stretch:1,strength:1", "Обратная сортировка не сработала.");
+                OnRemoveExerciseFromEditor("stretch:1");
+                Check(complexCount(testComplexId) == 1, "Удаление упражнения из комплекса не сработало.");
+                OnToggleExerciseInEditor("stretch:1");
+
+                OnRenameComplexClicked();
+                yield return new WaitForSecondsRealtime(0.15f);
+                _nameInput.text = "Проверка 2";
+                OnNameSaveClicked();
+                yield return new WaitForSecondsRealtime(0.2f);
+                Check(FindComplex(testComplexId).name == "Проверка 2", "Переименование комплекса не сработало.");
+
+                ShowNameModal(
+                    _loc.Get("default_complex_name"),
+                    candidate => ValidateComplexName(candidate, null),
+                    null);
+                yield return new WaitForSecondsRealtime(0.15f);
+                OnNameSaveClicked();
+                Check(IsNameModalOpen() && _nameErrorText.gameObject.activeSelf, "Проверка уникальности имени не сработала.");
+                CaptureSelfTest("09_name_duplicate");
+                yield return new WaitForSecondsRealtime(0.15f);
+                CloseNameModal();
+                yield return null;
+
+                OnSetDefaultComplexClicked(testComplexId);
+                Check(_settings.defaultComplexId == testComplexId, "Комплекс не стал комплексом по умолчанию.");
+                Check(_activeComplexId == testComplexId, "Выбранный комплекс не переключился на новый по умолчанию.");
+
+                SetScreen(AppScreen.Complexes);
+                yield return new WaitForSecondsRealtime(0.25f);
+                CaptureSelfTest("10_complexes_two");
+                yield return new WaitForSecondsRealtime(0.2f);
+                SetScreen(AppScreen.Start);
+                yield return new WaitForSecondsRealtime(0.2f);
+                CaptureSelfTest("11_start_test_complex");
+                yield return new WaitForSecondsRealtime(0.2f);
+
+                _settings.exerciseSeconds = 6;
+                _settings.delaySeconds = 1;
+                _prepSteps = 5;
+                _prepInterval = 0.1f;
+                _testMode = true;
+                _testAudioSeconds = 0.2f;
+                _activeComplexId = testComplexId;
+
+                yield return RunSelfTestWorkout();
+
+                if (_selfTestTimedOut)
+                {
+                    FinishSelfTest(false);
+                    yield break;
+                }
+
+                yield return RunSelfTestLanguages();
+
+                ChangeLanguage("ru");
+                yield return new WaitForSecondsRealtime(0.25f);
+                SetScreen(AppScreen.Start);
+                yield return new WaitForSecondsRealtime(0.2f);
+
+                OnDeleteComplexClicked(testComplexId);
+                yield return new WaitForSecondsRealtime(0.2f);
+                Check(IsConfirmModalOpen(), "Подтверждение удаления не открылось.");
+                CaptureSelfTest("20_delete_confirm");
+                yield return new WaitForSecondsRealtime(0.15f);
+                OnConfirmModalYes();
+                yield return new WaitForSecondsRealtime(0.2f);
+                Check(_settings.complexes.Count == 1, "Комплекс не удалился.");
+                Check(_settings.defaultComplexId == originalDefault.id, "После удаления не восстановился прежний комплекс по умолчанию.");
+                Check(_activeComplexId == originalDefault.id, "После удаления не восстановился выбранный комплекс.");
+            }
+
+            _selfTestCompleted = true;
             bool success = _selfTestFailures.Count == 0;
-            Debug.Log("[SpineSelfTest] RESULT=" + (success ? "PASS" : "FAIL") + "; phases=" + string.Join(",", _selfTestPhases.ToArray()));
-            if (!success)
+            Debug.Log("[SpineSelfTest] RESULT=" + (success ? "PASS" : "FAIL") + "; failures=" + _selfTestFailures.Count);
+            for (int i = 0; i < _selfTestFailures.Count; i++)
             {
-                for (int i = 0; i < _selfTestFailures.Count; i++)
-                {
-                    Debug.LogError("[SpineSelfTest] " + _selfTestFailures[i]);
-                }
+                Debug.LogError("[SpineSelfTest] FAIL: " + _selfTestFailures[i]);
             }
 
-            _selfTestFinished = true;
             Application.Quit(success ? 0 : 2);
         }
 
-        private void SelfTestCheck(bool condition, string message)
+        private void ResetSelfTestState()
         {
-            if (!condition)
+            _running = false;
+            _paused = false;
+            _testMode = false;
+            _settings = new AppSettingsData { language = "ru" };
+            _loc = Localization.Load("ru");
+            _font = GetFontForLanguage("ru");
+            _catalog = ExerciseCatalog.Load("ru");
+            NormalizeSettings();
+            _activeComplexId = _settings.defaultComplexId;
+            SaveSettings();
+            BuildUi();
+            SetScreen(AppScreen.Start);
+        }
+
+        private IEnumerator RunSelfTestWorkout()
+        {
+            SetScreen(AppScreen.Start);
+            yield return new WaitForSecondsRealtime(0.2f);
+            OnStartButtonClicked();
+            yield return null;
+            Check(_running && _currentScreen == AppScreen.Exercise, "Запуск занятия не сработал.");
+
+            yield return WaitSelfTestUntil(
+                () => _statusHint.gameObject.activeSelf && _statusHint.text == _loc.Get("listen_description"),
+                10f,
+                "Не дождались фазы прослушивания.");
+            if (_selfTestTimedOut)
             {
-                _selfTestFailures.Add(message);
-                Debug.LogError("[SpineSelfTest] CHECK FAILED: " + message);
+                yield break;
             }
+
+            CaptureSelfTest("12_workout_audio");
+            yield return new WaitForSecondsRealtime(0.15f);
+
+            yield return WaitSelfTestUntil(
+                () => _statusHint.gameObject.activeSelf && _statusHint.text == _loc.Get("get_ready"),
+                10f,
+                "Не дождались фазы подготовки.");
+            if (_selfTestTimedOut)
+            {
+                yield break;
+            }
+
+            CaptureSelfTest("13_workout_prep");
+            yield return new WaitForSecondsRealtime(0.1f);
+
+            yield return WaitSelfTestUntil(
+                () => _statusValue.gameObject.activeSelf && _statusValue.text.Contains(":"),
+                15f,
+                "Таймер не запустился.");
+            if (_selfTestTimedOut)
+            {
+                yield break;
+            }
+
+            CaptureSelfTest("14_workout_timer");
+            yield return new WaitForSecondsRealtime(0.25f);
+
+            string timerBeforeDialog = _statusValue.text;
+            RequestExit();
+            Check(_paused, "Открытие подтверждения выхода не поставило занятие на паузу.");
+            Check(IsConfirmModalOpen(), "Подтверждение выхода не открылось.");
+            Check(_confirmMessageText.text == _loc.Get("exit_confirm"), "Неверный текст подтверждения выхода.");
+            CaptureSelfTest("15_exit_confirm");
+            yield return new WaitForSecondsRealtime(0.25f);
+            Check(_statusValue.text == timerBeforeDialog, "Таймер шёл во время подтверждения выхода.");
+            OnConfirmModalNo();
+            Check(!_paused, "После отмены выхода занятие не продолжилось.");
+            Check(!IsConfirmModalOpen(), "Подтверждение выхода не закрылось.");
+            yield return null;
+
+            yield return new WaitForSecondsRealtime(0.2f);
+            string timerBeforePause = _statusValue.text;
+            OnPauseButtonClicked();
+            Check(_paused, "Кнопка паузы не остановила занятие.");
+            Check(_pauseButtonLabel.text == _loc.Get("resume"), "Надпись кнопки не сменилась на «Продолжить».");
+            yield return new WaitForSecondsRealtime(0.6f);
+            Check(_statusValue.text == timerBeforePause, "Таймер шёл во время паузы.");
+            CaptureSelfTest("16_paused");
+            yield return new WaitForSecondsRealtime(0.1f);
+            OnPauseButtonClicked();
+            Check(!_paused, "Кнопка продолжения не возобновила занятие.");
+            Check(_pauseButtonLabel.text == _loc.Get("pause"), "Надпись кнопки не сменилась на «Пауза».");
+
+            string transitionText = _loc.Get("transition_to");
+            int placeholderIndex = transitionText.IndexOf('{');
+            if (placeholderIndex > 0)
+            {
+                transitionText = transitionText.Substring(0, placeholderIndex);
+            }
+
+            yield return WaitSelfTestUntil(
+                () => _statusHint.gameObject.activeSelf && _statusHint.text.StartsWith(transitionText, StringComparison.Ordinal),
+                20f,
+                "Не дождались перехода ко второму упражнению.");
+            if (_selfTestTimedOut)
+            {
+                yield break;
+            }
+
+            Check(_statusHint.text == _loc.Format("transition_to", 2), "Неверный номер упражнения в переходе.");
+            CaptureSelfTest("17_transition");
+            yield return new WaitForSecondsRealtime(0.1f);
+
+            yield return WaitSelfTestUntil(
+                () => _headerText.text == _loc.Format("exercise_position", 2, 2),
+                10f,
+                "Второе упражнение не запустилось.");
+            if (_selfTestTimedOut)
+            {
+                yield break;
+            }
+
+            yield return WaitSelfTestUntil(
+                () => _currentScreen == AppScreen.Finish,
+                20f,
+                "Не дождались финального экрана.");
+            if (_selfTestTimedOut)
+            {
+                yield break;
+            }
+
+            Check(_finishMessageText.text == _loc.Get("workout_done"), "Неверный текст финала.");
+            Check(_pauseButtonLabel.text == _loc.Get("pause"), "Кнопка паузы не сброшена после финала.");
+            Check(!_running, "После финала занятие всё ещё считается активным.");
+            CaptureSelfTest("18_finish");
+            yield return new WaitForSecondsRealtime(0.2f);
+        }
+
+        private IEnumerator RunSelfTestLanguages()
+        {
+            ChangeLanguage("en");
+            yield return new WaitForSecondsRealtime(0.25f);
+            Check(_settings.language == "en", "Английский язык не сохранился.");
+            SetScreen(AppScreen.Start);
+            yield return new WaitForSecondsRealtime(0.25f);
+            CaptureSelfTest("19_start_en");
+            yield return new WaitForSecondsRealtime(0.15f);
+
+            ChangeLanguage("zh");
+            yield return new WaitForSecondsRealtime(0.3f);
+            Check(_settings.language == "zh", "Китайский язык не сохранился.");
+            Check(_font == _notoScFont, "Для китайского языка не выбран шрифт Noto SC.");
+            SetScreen(AppScreen.Start);
+            yield return new WaitForSecondsRealtime(0.25f);
+            CaptureSelfTest("20_start_zh");
+            yield return new WaitForSecondsRealtime(0.15f);
+            SetScreen(AppScreen.Settings);
+            yield return new WaitForSecondsRealtime(0.25f);
+            CaptureSelfTest("21_settings_zh");
+            yield return new WaitForSecondsRealtime(0.15f);
+            SetScreen(AppScreen.Language);
+            yield return new WaitForSecondsRealtime(0.25f);
+            CaptureSelfTest("22_language_zh");
+            yield return new WaitForSecondsRealtime(0.15f);
+            yield return ShowSelfTestExerciseScreen("23_workout_zh");
+
+            SetScreen(AppScreen.Finish);
+            yield return new WaitForSecondsRealtime(0.25f);
+            Check(_finishMessageText.text == _loc.Get("workout_done"), "Неверный текст финала на китайском.");
+            CaptureSelfTest("23a_finish_zh");
+            yield return new WaitForSecondsRealtime(0.15f);
+            SetScreen(AppScreen.Start);
+            yield return new WaitForSecondsRealtime(0.2f);
+
+            ChangeLanguage("ja");
+            yield return new WaitForSecondsRealtime(0.3f);
+            Check(_settings.language == "ja", "Японский язык не сохранился.");
+            Check(_font == _notoJpFont, "Для японского языка не выбран шрифт Noto JP.");
+            SetScreen(AppScreen.Start);
+            yield return new WaitForSecondsRealtime(0.25f);
+            CaptureSelfTest("24_start_ja");
+            yield return new WaitForSecondsRealtime(0.15f);
+            yield return ShowSelfTestExerciseScreen("25_workout_ja");
+
+            ChangeLanguage("ru");
+            yield return new WaitForSecondsRealtime(0.25f);
+            Check(_settings.language == "ru", "Русский язык не восстановился.");
+        }
+
+        private IEnumerator ShowSelfTestExerciseScreen(string screenshotName)
+        {
+            if (_catalog != null && _catalog.AllExercises.Count > 3)
+            {
+                ShowExerciseContent(_catalog.AllExercises[3], 1, 2);
+                SetAudioStatus();
+                SetScreen(AppScreen.Exercise);
+                yield return new WaitForSecondsRealtime(0.3f);
+                CaptureSelfTest(screenshotName);
+                yield return new WaitForSecondsRealtime(0.15f);
+                SetScreen(AppScreen.Start);
+                yield return new WaitForSecondsRealtime(0.2f);
+            }
+        }
+
+        private int complexCount(string complexId)
+        {
+            ComplexData complex = FindComplex(complexId);
+            return complex != null ? complex.exerciseIds.Count : -1;
+        }
+
+        private string complexIds(string complexId)
+        {
+            ComplexData complex = FindComplex(complexId);
+            return complex != null ? string.Join(",", complex.exerciseIds.ToArray()) : string.Empty;
+        }
+
+        private IEnumerator WaitSelfTestUntil(Func<bool> condition, float timeoutSeconds, string failureMessage)
+        {
+            float deadline = Time.realtimeSinceStartup + timeoutSeconds;
+            while (!condition())
+            {
+                if (Time.realtimeSinceStartup >= deadline)
+                {
+                    _selfTestTimedOut = true;
+                    Check(false, failureMessage);
+                    yield break;
+                }
+
+                yield return null;
+            }
+        }
+
+        private void Check(bool condition, string message)
+        {
+            if (condition)
+            {
+                return;
+            }
+
+            _selfTestFailures.Add(message);
+            Debug.LogError("[SpineSelfTest] CHECK FAILED: " + message);
         }
 
         private void CaptureSelfTest(string fileName)
@@ -256,6 +572,13 @@ namespace SpineApp
             ScreenCapture.CaptureScreenshot(path);
             Debug.Log("[SpineSelfTest] screenshot " + path);
         }
+
+        private void FinishSelfTest(bool success)
+        {
+            _selfTestCompleted = true;
+            Debug.Log("[SpineSelfTest] ABORTED; failures=" + _selfTestFailures.Count);
+            Application.Quit(success ? 0 : 2);
+        }
     }
 }
 #else
@@ -263,11 +586,7 @@ namespace SpineApp
 {
     public sealed partial class WorkoutApp
     {
-        private void ReportPhase(string phase, int exerciseNumber)
-        {
-        }
-
-        private void TryEnableSelfTest()
+        private void TryStartSelfTest()
         {
         }
     }
