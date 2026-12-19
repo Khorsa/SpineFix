@@ -22,14 +22,15 @@ namespace SpineApp.EditorTools
         private const string FontSourcePath = "Assets/TextMesh Pro/Fonts/LiberationSans.ttf";
         private const string FontLicenseSourcePath = "Assets/TextMesh Pro/Fonts/LiberationSans - OFL.txt";
         private const string AppIconAssetPath = "Assets/Resources/Images/AppIcon.png";
+        private const string AdaptiveIconFolder = "Assets/Art/AdaptiveIcon";
         private const string ScenePath = "Assets/Scenes/Workout.unity";
         private const string ApkRelativePath = "Bin/spine.apk";
 
         private const string ProductName = "Spine Fix";
         private const string CompanyName = "Khorsa";
         private const string AndroidPackageName = "ru.khorsa.spinefix";
-        private const string BundleVersion = "0.2.1";
-        private const int BundleVersionCode = 3;
+        private const string BundleVersion = "0.2.2";
+        private const int BundleVersionCode = 4;
 
         private sealed class ExerciseFiles
         {
@@ -686,6 +687,91 @@ namespace SpineApp.EditorTools
             }
 
             PlayerSettings.SetIcons(NamedBuildTarget.Android, new[] { icon }, IconKind.Application);
+            ConfigureAdaptiveIcon();
+        }
+
+        private static void ConfigureAdaptiveIcon()
+        {
+            AssetDatabase.Refresh();
+
+            int[] sizes = { 432, 324, 216, 162, 108, 81 };
+            foreach (int size in sizes)
+            {
+                ConfigureIconLayerImporter(AdaptiveLayerPath("background", size));
+                ConfigureIconLayerImporter(AdaptiveLayerPath("foreground", size));
+                ConfigureIconLayerImporter(AdaptiveLayerPath("monochrome", size));
+            }
+
+            PlatformIconKind adaptiveKind = null;
+            PlatformIcon[] adaptiveIcons = null;
+            foreach (PlatformIconKind kind in PlayerSettings.GetSupportedIconKinds(NamedBuildTarget.Android))
+            {
+                PlatformIcon[] icons = PlayerSettings.GetPlatformIcons(NamedBuildTarget.Android, kind);
+                if (icons != null && icons.Length > 0 && icons[0].maxLayerCount == 3)
+                {
+                    adaptiveKind = kind;
+                    adaptiveIcons = icons;
+                    break;
+                }
+            }
+
+            if (adaptiveKind == null || adaptiveIcons == null)
+            {
+                throw new InvalidOperationException("Не найден слот адаптивной иконки Android.");
+            }
+
+            foreach (PlatformIcon icon in adaptiveIcons)
+            {
+                int size = icon.width;
+                if (icon.maxLayerCount != 3 || icon.height != size)
+                {
+                    throw new InvalidOperationException("Неожиданный формат слота адаптивной иконки Android: " + size + "x" + icon.height);
+                }
+
+                Texture2D background = LoadAdaptiveLayer("background", size);
+                Texture2D foreground = LoadAdaptiveLayer("foreground", size);
+                Texture2D monochrome = LoadAdaptiveLayer("monochrome", size);
+                icon.SetTextures(new[] { background, foreground, monochrome });
+            }
+
+            PlayerSettings.SetPlatformIcons(NamedBuildTarget.Android, adaptiveKind, adaptiveIcons);
+        }
+
+        private static string AdaptiveLayerPath(string role, int size)
+        {
+            return AdaptiveIconFolder + "/adaptive_" + role + "_" + size + ".png";
+        }
+
+        private static void ConfigureIconLayerImporter(string assetPath)
+        {
+            var importer = AssetImporter.GetAtPath(assetPath) as TextureImporter;
+            if (importer == null)
+            {
+                throw new InvalidOperationException("Не найдена часть адаптивной иконки: " + assetPath);
+            }
+
+            importer.textureType = TextureImporterType.Default;
+            importer.mipmapEnabled = false;
+            importer.alphaIsTransparency = true;
+            importer.isReadable = true;
+            importer.filterMode = FilterMode.Bilinear;
+            importer.wrapMode = TextureWrapMode.Clamp;
+            importer.textureCompression = TextureImporterCompression.Uncompressed;
+            importer.maxTextureSize = 512;
+            importer.npotScale = TextureImporterNPOTScale.None;
+            importer.SaveAndReimport();
+        }
+
+        private static Texture2D LoadAdaptiveLayer(string role, int size)
+        {
+            string assetPath = AdaptiveLayerPath(role, size);
+            Texture2D texture = AssetDatabase.LoadAssetAtPath<Texture2D>(assetPath);
+            if (texture == null)
+            {
+                throw new InvalidOperationException("Не удалось загрузить часть адаптивной иконки: " + assetPath);
+            }
+
+            return texture;
         }
 
         private static void EnsureScene()

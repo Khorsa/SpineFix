@@ -4,7 +4,7 @@ Android-приложение с упражнениями для позвоноч
 
 Автор: **Столяров Роман** · [khorsa.ru](https://khorsa.ru)
 
-Текущая версия: **0.2.1** (versionCode 3).
+Текущая версия: **0.2.2** (versionCode 4).
 
 ## Возможности
 
@@ -73,7 +73,7 @@ HMAC-SHA256, без открытого текста. В нём хранятся:
 ```
 
 Параметры Android-сборки: package `ru.khorsa.spinefix`, название **Spine Fix**,
-версия 0.2.1 (versionCode 3), минимальная версия Android 8.0 (API 26),
+версия 0.2.2 (versionCode 4), минимальная версия Android 8.0 (API 26),
 архитектура ARM64, иконка из `Assets/Resources/Images/AppIcon.png`.
 
 ## Упражнения
