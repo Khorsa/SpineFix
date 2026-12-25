@@ -326,16 +326,16 @@ namespace SpineApp
             _finishMessageText.resizeTextMaxSize = 58;
 
             _closeButton = UiFactory.CreateButton(
-                "CloseButton",
+                "FinishExitButton",
                 safe,
-                _loc.Get("close"),
+                _loc.Get("exit"),
                 _font,
                 _buttonLargeSprite,
                 ColorAccent,
                 ColorOnAccent,
                 new Vector2(460f, 180f),
                 60,
-                OnCloseButtonClicked);
+                OnExitButtonClicked);
             Place((RectTransform)_closeButton.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -232f), new Vector2(460f, 180f));
 
             AddFooter(safe);
@@ -360,7 +360,7 @@ namespace SpineApp
             top += 190f + 18f;
 
             Button complexesRow = CreateMenuRow(safe, top, 108f, _loc.Get("complexes_title"), out Text arrow, onClick: () => SetScreen(AppScreen.Complexes));
-            arrow.text = "→";
+            arrow.text = ">";
             arrow.font = _font;
             _complexesButton = complexesRow;
 
@@ -566,7 +566,7 @@ namespace SpineApp
             Button back = UiFactory.CreateButton(
                 "BackButton",
                 safe,
-                "←",
+                "<",
                 _font,
                 _buttonSmallSprite,
                 ColorPanel,

@@ -17,7 +17,9 @@ namespace SpineApp.EditorTools
     public static class SpineBuildTools
     {
         private const string SourceFolderRelative = "Exercises/new";
+        private const string DoneSourceFolderRelative = "Exercises/done";
         private const string ResourcesExercisesFolder = "Assets/Resources/Exercises";
+        private const string ResourcesDoneFolder = "Assets/Resources/Done";
         private const string FontsTargetFolder = "Assets/Resources/Fonts";
         private const string FontSourcePath = "Assets/TextMesh Pro/Fonts/LiberationSans.ttf";
         private const string FontLicenseSourcePath = "Assets/TextMesh Pro/Fonts/LiberationSans - OFL.txt";
@@ -29,8 +31,8 @@ namespace SpineApp.EditorTools
         private const string ProductName = "Spine Fix";
         private const string CompanyName = "Khorsa";
         private const string AndroidPackageName = "ru.khorsa.spinefix";
-        private const string BundleVersion = "0.2.2";
-        private const int BundleVersionCode = 4;
+        private const string BundleVersion = "1.0";
+        private const int BundleVersionCode = 5;
 
         private sealed class ExerciseFiles
         {
@@ -53,6 +55,7 @@ namespace SpineApp.EditorTools
             public string RootFolder;
             public readonly List<SectionFiles> Sections = new List<SectionFiles>();
             public readonly List<string> NumberAudio = new List<string>();
+            public string DoneVoicePath;
             public string Signature;
             public int ExerciseCount;
         }
@@ -226,7 +229,13 @@ namespace SpineApp.EditorTools
                 AssetDatabase.DeleteAsset(ResourcesExercisesFolder);
             }
 
+            if (AssetDatabase.IsValidFolder(ResourcesDoneFolder))
+            {
+                AssetDatabase.DeleteAsset(ResourcesDoneFolder);
+            }
+
             Directory.CreateDirectory(Path.Combine(projectRoot, ResourcesExercisesFolder.Replace('/', Path.DirectorySeparatorChar)));
+            Directory.CreateDirectory(Path.Combine(projectRoot, ResourcesDoneFolder.Replace('/', Path.DirectorySeparatorChar)));
 
             var imageAssetPaths = new List<string>();
             var audioAssetPaths = new List<string>();
@@ -282,6 +291,13 @@ namespace SpineApp.EditorTools
                     File.Copy(language.NumberAudio[i], target, true);
                     audioAssetPaths.Add(ToAssetPath(projectRoot, target));
                 }
+
+                string doneTarget = Path.Combine(
+                    projectRoot,
+                    ResourcesDoneFolder.Replace('/', Path.DirectorySeparatorChar),
+                    language.Code + ".mp3");
+                File.Copy(language.DoneVoicePath, doneTarget, true);
+                audioAssetPaths.Add(ToAssetPath(projectRoot, doneTarget));
             }
 
             AssetDatabase.Refresh();
@@ -339,6 +355,15 @@ namespace SpineApp.EditorTools
                 Code = language,
                 RootFolder = languageFolder
             };
+
+            result.DoneVoicePath = Path.Combine(
+                projectRoot,
+                DoneSourceFolderRelative.Replace('/', Path.DirectorySeparatorChar),
+                language + ".mp3");
+            if (!File.Exists(result.DoneVoicePath))
+            {
+                throw new FileNotFoundException("Не найден голос завершения занятия для языка \"" + language + "\".", result.DoneVoicePath);
+            }
 
             var seenSectionIds = new HashSet<string>(StringComparer.Ordinal);
             var signatureParts = new List<string>();

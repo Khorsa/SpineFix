@@ -112,6 +112,7 @@ namespace SpineApp
                 {
                     Check(catalog.Find("stretch:1") != null && catalog.Find("strength:10") != null, "Несовпадение ID упражнений в языке " + language);
                     Check(catalog.GetNumberVoice(15) != null, "Нет аудио номера 15 в языке " + language);
+                    Check(catalog.DoneVoice != null, "Нет озвучки завершения занятия в языке " + language);
                 }
             }
 
@@ -486,8 +487,17 @@ namespace SpineApp
             Check(_finishMessageText.text == _loc.Get("workout_done"), "Неверный текст финала.");
             Check(_pauseButtonLabel.text == _loc.Get("pause"), "Кнопка паузы не сброшена после финала.");
             Check(!_running, "После финала занятие всё ещё считается активным.");
+            Check(
+                _closeButton != null && _closeButton.GetComponentInChildren<Text>().text == _loc.Get("exit"),
+                "На финальном экране должна быть кнопка «Выход».");
+            yield return null;
+            Check(
+                _catalog != null && _voiceSource.clip == _catalog.DoneVoice && _voiceSource.isPlaying,
+                "Озвучка завершения занятия не воспроизводится.");
             CaptureSelfTest("18_finish");
             yield return new WaitForSecondsRealtime(0.2f);
+            _voiceSource.Stop();
+            _voiceSource.clip = null;
         }
 
         private IEnumerator RunSelfTestLanguages()

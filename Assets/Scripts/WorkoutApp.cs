@@ -315,11 +315,18 @@ namespace SpineApp
 
                 if (index == exercises.Count - 1)
                 {
+                    float finalSignalDelay = _finalClip != null ? _finalClip.length + 0.05f : 0f;
+                    if (finalSignalDelay > 0f)
+                    {
+                        yield return WaitActive(finalSignalDelay);
+                    }
+
                     _running = false;
                     _paused = false;
                     _flowCoroutine = null;
                     UpdatePauseButtonLabel();
                     SetScreen(AppScreen.Finish);
+                    PlayDoneVoice();
                     Debug.Log("[Spine] Упражнения закончены.");
                     yield break;
                 }
@@ -382,6 +389,7 @@ namespace SpineApp
                 {
                     lastShown = secondsLeft;
                     SetTimerDisplay(secondsLeft);
+                    PlayTick();
                 }
 
                 yield return null;
@@ -447,11 +455,12 @@ namespace SpineApp
 
         private void OnExitButtonClicked()
         {
-            RequestExit();
-        }
+            if (_currentScreen == AppScreen.Finish)
+            {
+                QuitApplication();
+                return;
+            }
 
-        private void OnCloseButtonClicked()
-        {
             RequestExit();
         }
 
@@ -525,6 +534,20 @@ namespace SpineApp
             {
                 _signalSource.PlayOneShot(_finalClip, 0.9f);
             }
+        }
+
+        private void PlayDoneVoice()
+        {
+            AudioClip clip = _catalog != null ? _catalog.DoneVoice : null;
+            if (clip == null)
+            {
+                Debug.LogWarning("[Spine] Нет озвучки завершения занятия.");
+                return;
+            }
+
+            _voiceSource.Stop();
+            _voiceSource.clip = clip;
+            _voiceSource.Play();
         }
     }
 }

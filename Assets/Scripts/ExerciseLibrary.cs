@@ -42,6 +42,7 @@ namespace SpineApp
     public sealed class ExerciseCatalog
     {
         public string Language;
+        public AudioClip DoneVoice;
         public readonly List<ExerciseSection> Sections = new List<ExerciseSection>();
         public readonly List<Exercise> AllExercises = new List<Exercise>();
         public readonly Dictionary<string, Exercise> ById = new Dictionary<string, Exercise>(StringComparer.Ordinal);
@@ -154,6 +155,12 @@ namespace SpineApp
                 {
                     catalog._numberVoices[number - 1] = clip;
                 }
+            }
+
+            catalog.DoneVoice = Resources.Load<AudioClip>("Done/" + normalized);
+            if (catalog.DoneVoice == null)
+            {
+                Debug.LogWarning("[Spine] Нет озвучки завершения занятия для языка " + normalized);
             }
 
             return catalog;
