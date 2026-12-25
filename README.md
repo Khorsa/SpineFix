@@ -8,6 +8,10 @@
 
 Spine Fix is an Android application for training and strengthening the muscles of the back. The program is designed for regular guided exercise sessions that help develop back mobility, posture, and the strength of the back and core muscles.
 
+### Download link
+
+https://khorsa.ru/files/spine.apk
+
 ### Program Description
 
 Spine Fix contains 15 exercises divided into two sections: spinal stretching exercises and exercises for strengthening the abdominal and back muscles.
@@ -50,6 +54,10 @@ Spine Fix is intended for strengthening the back and cannot replace timely medic
 ### Назначение
 
 Spine Fix — программа для устройств на Android для тренировки и укрепления мышц спины. Программа предназначена для регулярных занятий по комплексу упражнений, направленных на развитие подвижности спины, поддержание осанки и укрепление мышц спины и корпуса.
+
+### Ссылка на скачивание
+
+https://khorsa.ru/files/spine.apk
 
 ### Описание программы
 
