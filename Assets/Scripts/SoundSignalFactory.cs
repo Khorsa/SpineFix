@@ -13,6 +13,34 @@ namespace SpineApp
             return BuildClip("SpineTick", samples);
         }
 
+        public static AudioClip CreateTimerTick()
+        {
+            const float duration = 0.055f;
+            int count = Mathf.CeilToInt(duration * SampleRate);
+            float[] samples = new float[count];
+            var random = new System.Random(20261225);
+            float previousWhite = 0f;
+            float filteredNoise = 0f;
+
+            for (int i = 0; i < count; i++)
+            {
+                float t = i / (float)SampleRate;
+                float white = (float)random.NextDouble() * 2f - 1f;
+                float highPassed = white - previousWhite;
+                previousWhite = white;
+                filteredNoise += (highPassed - filteredNoise) * 0.35f;
+
+                float transient = Mathf.Clamp01(t / 0.0005f) * Mathf.Exp(-t / 0.006f);
+                float click = filteredNoise * transient * 0.9f;
+                float ping = Mathf.Sin(2f * Mathf.PI * 3100f * t) * Mathf.Exp(-t / 0.0045f) * 0.18f;
+                float body = Mathf.Sin(2f * Mathf.PI * 420f * t) * Mathf.Exp(-t / 0.015f) * 0.15f;
+
+                samples[i] = Mathf.Clamp(click + ping + body, -1f, 1f);
+            }
+
+            return BuildClip("SpineTimerTick", samples);
+        }
+
         public static AudioClip CreateFinalSignal()
         {
             float[] first = BuildTone(0.26f, 660f, 0.8f, 0.008f, 0.05f);

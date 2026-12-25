@@ -24,6 +24,7 @@ namespace SpineApp
         private AudioSource _voiceSource;
         private AudioSource _signalSource;
         private AudioClip _tickClip;
+        private AudioClip _timerTickClip;
         private AudioClip _finalClip;
 
         private AppSettingsData _settings;
@@ -130,6 +131,7 @@ namespace SpineApp
             LoadSettingsAndCatalog();
 
             _tickClip = SoundSignalFactory.CreateTick();
+            _timerTickClip = SoundSignalFactory.CreateTimerTick();
             _finalClip = SoundSignalFactory.CreateFinalSignal();
 
             EnsureAudioListener();
@@ -389,7 +391,7 @@ namespace SpineApp
                 {
                     lastShown = secondsLeft;
                     SetTimerDisplay(secondsLeft);
-                    PlayTick();
+                    PlayTimerTick();
                 }
 
                 yield return null;
@@ -525,6 +527,14 @@ namespace SpineApp
             if (_tickClip != null)
             {
                 _signalSource.PlayOneShot(_tickClip, 0.32f);
+            }
+        }
+
+        private void PlayTimerTick()
+        {
+            if (_timerTickClip != null)
+            {
+                _signalSource.PlayOneShot(_timerTickClip, 0.32f);
             }
         }
 

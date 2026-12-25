@@ -135,6 +135,7 @@ namespace SpineApp
             }
 
             Check(FormatTime(60f) == "01:00" && FormatTime(59f) == "00:59" && FormatTime(0f) == "00:00", "Неверный формат таймера.");
+            Check(_timerTickClip != null && _timerTickClip != _tickClip, "Секундный тик таймера должен быть отдельным звуком.");
 
             if (_catalog != null)
             {
